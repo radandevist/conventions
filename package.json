@@ -1,0 +1,33 @@
+{
+	"name": "@radandevist/conventions",
+	"version": "0.1.0",
+	"description": "Shared rules and tools for Radan's personal projects.",
+	"license": "Apache-2.0",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/radandevist/conventions.git"
+	},
+	"homepage": "https://github.com/radandevist/conventions#readme",
+	"bugs": "https://github.com/radandevist/conventions/issues",
+	"type": "module",
+	"engines": {
+		"node": ">=22"
+	},
+	"packageManager": "pnpm@10.13.1",
+	"files": [
+		"rules",
+		"README.md",
+		"LICENSE"
+	],
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"changeset": "changeset",
+		"version-packages": "changeset version",
+		"release": "changeset publish"
+	},
+	"devDependencies": {
+		"@changesets/cli": "^3.0.3"
+	}
+}
