@@ -1,5 +1,12 @@
 # @radandevist/conventions
 
+## 0.5.0
+
+### Minor Changes
+
+- 68b1143: `conventions quality` adoption feedback: the first baseline (no `quality.config.json` on the base branch) passes only with the owner label `quality-baseline-exception`, and the error now says so; the default test globs only match code files (`.ts .tsx .js .jsx .mjs .cjs .mts .cts .cs`), so `docker-compose.test.yml` and `traefik-dynamic.test.yml` count toward the PR size; an exception no longer covers a new function above the cap with the same name in the same file.
+- 46cce7f: `conventions quality`: a touched function already above the cap now passes when its cognitive complexity strictly decreases from the base (same file, git renames followed, same name); equal or higher still fails, and new or renamed functions are judged at the cap. The base is measured locally with the pinned coderot only when needed. `parseTouches` also decodes the octal-quoted paths git prints for non-ASCII names.
+
 ## 0.4.0
 
 ### Minor Changes
