@@ -8,11 +8,11 @@
 	"jsPlugins": [
 		{
 			"name": "house",
-			"specifier": "../dist/lint/plugins/house/index.js"
+			"specifier": "./plugins/house/index.js"
 		},
 		{
 			"name": "anti-slop",
-			"specifier": "../dist/lint/plugins/anti-slop/index.js"
+			"specifier": "./plugins/anti-slop/index.js"
 		}
 	],
 	"categories": {
