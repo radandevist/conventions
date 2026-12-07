@@ -69,6 +69,13 @@ test('the ratchet passes within tolerance and fails above it', () => {
 	assert.equal(checkRatchet(nan, baseline()).length, 1);
 });
 
+test('a zone the PR adds is not judged until it exists on the base branch', () => {
+	const added = baseline();
+	added.zones.newZone = { complexityPer1k: 1, duplicationPer1k: 1 };
+	// Measured with the base zones: the new zone has no value yet.
+	assert.deepEqual(checkRatchet(baseline().zones, added), []);
+});
+
 test('flags a touched function above the cap, ignores untouched ones', () => {
 	const current = config();
 	const snap = snapshot([

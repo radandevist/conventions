@@ -24,7 +24,10 @@ export const checkRatchet = (
 ): string[] => {
 	const limit = zoneNums(baseline.zones);
 	const now = zoneNums(measured);
+	// A zone the PR adds (or renames) is not measured yet: zones come from the base revision. It is judged
+	// from the next PR on, once it exists on the base branch.
 	return Object.keys(limit)
+		.filter((key) => key in now)
 		.filter((key) => !(now[key] <= limit[key] + baseline.tolerancePer1k))
 		.map(
 			(key) =>
