@@ -1,5 +1,13 @@
 # @radandevist/conventions
 
+## 0.4.0
+
+### Minor Changes
+
+- fabbfb8: Add the first series of agents' working rules under `rules/agents/`, listed in `rules/index.md`: pull requests (draft, Conventional Commits, one issue per PR, clickable numbers), worktrees and shared-machine safety, annotated UI captures, reviews and the merge gate, secrets, agent briefs, and talking to the owner.
+- b738794: Add the shared lint/format config: `oxlint` (framework-free TypeScript), `oxlint-react`, `oxfmt` and the
+  `house` and `anti-slop` oxlint plugins, moved from `@radandevist/radan-ui`.
+
 ## 0.3.0
 
 ### Minor Changes
