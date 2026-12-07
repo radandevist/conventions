@@ -1,0 +1,2 @@
+# Flat node_modules lets scripts/vendor-coderot.mjs copy the exact production closure into vendor/.
+nodeLinker: hoisted

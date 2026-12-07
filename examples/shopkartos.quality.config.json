@@ -1,0 +1,39 @@
+{
+	"$comment": "ShopKartOS-shaped example: a TypeScript-only project needs no C# or PublyApp concept. Replace the placeholder baselines with the numbers `conventions quality` prints on the base branch, then lower them when the zone improves. Protect this file with CODEOWNERS.",
+	"zones": [
+		{
+			"name": "tooling",
+			"priority": 30,
+			"include": ["scripts/**", "tools/**"],
+			"baseline": {
+				"complexityPer1k": 100,
+				"duplicationPer1k": 90
+			}
+		},
+		{
+			"name": "tests",
+			"priority": 20,
+			"include": ["tests/**", "src/**/*.test.ts", "src/**/*.spec.ts"],
+			"baseline": {
+				"complexityPer1k": 30,
+				"duplicationPer1k": 150
+			}
+		},
+		{
+			"name": "src",
+			"priority": 10,
+			"include": ["src/**"],
+			"baseline": {
+				"complexityPer1k": 120,
+				"duplicationPer1k": 60
+			}
+		}
+	],
+	"exclude": ["**/generated/**", "**/*.gen.ts"],
+	"tests": ["**/*.test.ts", "**/*.spec.ts", "**/__tests__/**"],
+	"tolerancePer1k": 0.5,
+	"functionCap": 15,
+	"prSizeMaxLines": 600,
+	"exceptions": [],
+	"ownerApproved": []
+}

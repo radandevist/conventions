@@ -1,0 +1,82 @@
+import process from 'node:process';
+
+import { checkBaselineNotRaised, checkFunctionCap, checkPrSize, checkRatchet, countSizedLines, OWNER_LABEL, parseTouches, SIZE_LABEL } from './checks.ts';
+import { readSnapshot } from './coderot.ts';
+import { baselineOf, loadConfig, readConfigAt, type QualityConfig } from './config.ts';
+import { baseRef, git, mergeParent, policyFor, readEvent, repoRoot, resolveBase } from './git.ts';
+import { assertCoverage, assertSnapshot, measureZones, toBaselineZones, type CoderotSnapshot } from './snapshot.ts';
+
+export interface QualityOptions {
+	cwd?: string;
+	configPath?: string;
+}
+
+/**
+ * `conventions quality`: the PublyApp ratchet, generalised by `quality.config.json`.
+ * Measurement is local only (`coderot analyze`, never `coderot ci`); nothing leaves the machine.
+ */
+export const runQuality = (options: QualityOptions = {}): number => {
+	const cwd = options.cwd ?? process.cwd();
+	const configPath = options.configPath ?? 'quality.config.json';
+	const root = repoRoot(cwd);
+	const headConfig = loadConfig(root, configPath);
+	const event = readEvent();
+	const base = resolveBase(event, root);
+	const policy = policyFor(process.env.GITHUB_EVENT_NAME);
+	const local = process.env.GITHUB_EVENT_NAME === undefined;
+	const labels = [
+		...(event.pull_request?.labels ?? []).map((label) => label.name),
+		...(local && process.env.QUALITY_SIZE_EXCEPTION ? [SIZE_LABEL] : []),
+	];
+
+	// Zones come from the base revision, so a PR cannot stop judging a zone it is measured with.
+	// Thresholds are the head ones and may only rise when the owner approved it (checked below).
+	const tip =
+		process.env.QUALITY_BASE ??
+		mergeParent(event, root) ??
+		baseRef(event);
+	const baseConfig: QualityConfig | null = policy.baseline
+		? readConfigAt(root, tip, configPath)
+		: null;
+	const scope = baseConfig ?? headConfig;
+	const baseline = baselineOf(headConfig);
+
+	const snapshot = readSnapshot(root) as CoderotSnapshot;
+	assertSnapshot(snapshot, scope);
+	assertCoverage(git(['ls-files'], root).split('\n'), snapshot, scope);
+	const measured = toBaselineZones(measureZones(snapshot, scope), scope);
+	console.log(JSON.stringify(measured));
+
+	const queueIntro =
+		process.env.GITHUB_EVENT_NAME === 'merge_group' && !baseConfig;
+	const errors = [
+		...(policy.baseline
+			? checkBaselineNotRaised(
+					baseConfig ? baselineOf(baseConfig) : null,
+					baseline,
+					queueIntro ? [OWNER_LABEL] : labels,
+				)
+			: []),
+		...checkRatchet(measured, baseline),
+		...checkFunctionCap(
+			snapshot,
+			parseTouches(git(['diff', '-U0', '-M', base, 'HEAD'], root)),
+			baseline,
+			scope,
+		),
+		...(policy.size
+			? checkPrSize(
+					countSizedLines(
+						git(['diff', '--numstat', '-M', base, 'HEAD'], root),
+						scope,
+					),
+					labels,
+					baseline,
+				)
+			: []),
+	];
+	for (const error of errors) {
+		console.error(error);
+	}
+	return errors.length === 0 ? 0 : 1;
+};
