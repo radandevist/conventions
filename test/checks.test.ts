@@ -8,6 +8,7 @@ import {
 	checkRatchet,
 	countSizedLines,
 	OWNER_LABEL,
+	parseRenames,
 	parseTouches,
 	renamedTo,
 	SIZE_LABEL,
@@ -434,4 +435,63 @@ test('checks the baseline on PRs and in the queue, size on PRs and locally', () 
 	assert.deepEqual(policyFor('pull_request'), { baseline: true, size: true });
 	assert.deepEqual(policyFor('merge_group'), { baseline: true, size: false });
 	assert.deepEqual(policyFor(undefined), { baseline: false, size: true });
+});
+
+const fn = (cognitive: number, name = 'big') => [
+	{ name, start: 10, end: 30, cognitive },
+];
+const capCheck = (
+	headFns: ReturnType<typeof fn>,
+	baseFns: ReturnType<typeof fn>,
+	renames = new Map<string, string>(),
+	baseFile = 'apps/api/Modules/A.cs',
+) =>
+	checkFunctionCap(
+		snapshot(headFns),
+		diff('@@ -12 +12 @@'),
+		baseline(),
+		config(),
+		() => snapshot(baseFns, baseFile),
+		renames,
+	);
+
+test('a function above the cap passes when it strictly went down', () => {
+	assert.deepEqual(capCheck(fn(20), fn(25)), []);
+});
+
+test('a function above the cap fails when equal, higher, or not above at base', () => {
+	assert.equal(capCheck(fn(25), fn(25)).length, 1);
+	assert.equal(capCheck(fn(26), fn(25)).length, 1);
+	assert.match(capCheck(fn(25), fn(25))[0], /must go down/);
+	// base at the cap: rising above it is a new offence, not a decrease
+	assert.equal(capCheck(fn(20), fn(15)).length, 1);
+});
+
+test('a new or renamed function above the cap is judged at the cap', () => {
+	assert.equal(capCheck(fn(20), []).length, 1);
+	assert.equal(capCheck(fn(20, 'renamed'), fn(25)).length, 1);
+});
+
+test('a renamed file keeps its base functions', () => {
+	const renames = new Map([['apps/api/Modules/A.cs', 'apps/api/Modules/Old.cs']]);
+	assert.deepEqual(capCheck(fn(20), fn(25), renames, 'apps/api/Modules/Old.cs'), []);
+	assert.equal(capCheck(fn(20), fn(25), new Map(), 'apps/api/Modules/Old.cs').length, 1);
+	assert.deepEqual(
+		[...parseRenames('1\t1\tapps/{Old => New}/x.cs\n2\t0\ta => b\n')],
+		[
+			['apps/New/x.cs', 'apps/Old/x.cs'],
+			['b', 'a'],
+		],
+	);
+});
+
+test('parseTouches decodes git-quoted octal paths', () => {
+	const file = 'apps/api/Modules/caf\u00e9 \u{1F600}.cs';
+	const quoted = '"apps/api/Modules/caf\\303\\251 \\360\\237\\230\\200.cs"';
+	const touches = parseTouches(
+		'diff --git "a/x" "b/x"\n--- "a/x"\n+++ "b/' +
+			quoted.slice(1) +
+			'\n@@ -1 +1 @@\n',
+	);
+	assert.deepEqual([...touches.keys()], [file]);
 });

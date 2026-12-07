@@ -6,6 +6,8 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
+import type { CoderotSnapshot } from './snapshot.ts';
+
 /**
  * The measurement tool is pinned by version AND by one SHA-256 over every file of the installed
  * package (sorted relative paths + bytes). The package ships this exact build as a bundled
@@ -113,8 +115,8 @@ export const ensureJscpdExecutable = (root = packageRoot): void => {
 	}
 };
 
-/** Runs `coderot analyze` (local mode only, nothing sent) and returns its snapshot. */
-export const readSnapshot = (root: string): unknown => {
+/** Runs the pinned `coderot analyze` (local mode only, nothing sent) in `cwd` and returns its snapshot. */
+const analyze = (cwd: string): CoderotSnapshot => {
 	assertCoderotIntegrity();
 	ensureJscpdExecutable();
 	const out = fs.mkdtempSync(path.join(os.tmpdir(), 'conventions-quality-'));
@@ -123,7 +125,7 @@ export const readSnapshot = (root: string): unknown => {
 			process.execPath,
 			[coderotBin, 'analyze', '--since-commit', 'HEAD', '--out', out],
 			{
-				cwd: root,
+				cwd,
 				encoding: 'utf8',
 				maxBuffer: 512 * 1024 * 1024,
 				timeout: 10 * 60 * 1000,
@@ -145,8 +147,30 @@ export const readSnapshot = (root: string): unknown => {
 		if (names.length === 0) {
 			throw new Error('coderot produced no snapshot');
 		}
-		return JSON.parse(fs.readFileSync(path.join(dir, names[0]), 'utf8'));
+		return JSON.parse(
+			fs.readFileSync(path.join(dir, names[0]), 'utf8'),
+		) as CoderotSnapshot;
 	} finally {
 		fs.rmSync(out, { recursive: true, force: true });
+	}
+};
+
+export const readSnapshot = (root: string): unknown => analyze(root);
+
+/**
+ * Measures another commit with the same pinned tool in a throwaway worktree (local, nothing leaves the
+ * machine). Only called when a touched function sits above the cap.
+ */
+export const measureCommit = (rev: string, root: string): CoderotSnapshot => {
+	const worktree = fs.mkdtempSync(path.join(os.tmpdir(), 'conventions-base-'));
+	try {
+		spawnSync('git', ['worktree', 'add', '--detach', '--quiet', worktree, rev], {
+			cwd: root,
+		});
+		return analyze(worktree);
+	} finally {
+		spawnSync('git', ['worktree', 'remove', '--force', worktree], { cwd: root });
+		fs.rmSync(worktree, { recursive: true, force: true });
+		spawnSync('git', ['worktree', 'prune'], { cwd: root });
 	}
 };

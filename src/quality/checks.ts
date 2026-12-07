@@ -118,6 +118,69 @@ export interface Touch {
 	trivial?: boolean;
 }
 
+const GIT_ESCAPES = new Map<string, number>([
+	['a', 7],
+	['b', 8],
+	['t', 9],
+	['n', 10],
+	['v', 11],
+	['f', 12],
+	['r', 13],
+	['"', 34],
+	['\\', 92],
+]);
+
+/** Git quotes paths with non-ASCII, control or quote characters as C-style octal escapes. */
+const unquoteGitPath = (quoted: string): string => {
+	const bytes: number[] = [];
+	for (let i = 1; i < quoted.length - 1; i++) {
+		if (quoted[i] !== '\\') {
+			// One code point, not one UTF-16 unit: an emoji is two units.
+			const char = String.fromCodePoint(quoted.codePointAt(i) ?? 0);
+			bytes.push(...Buffer.from(char));
+			i += char.length - 1;
+			continue;
+		}
+		const octal = quoted.slice(i + 1, i + 4);
+		if (/^[0-7]{3}$/.test(octal)) {
+			bytes.push(Number.parseInt(octal, 8));
+			i += 3;
+			continue;
+		}
+		const escaped = GIT_ESCAPES.get(quoted[i + 1]);
+		if (escaped === undefined) {
+			throw new Error('cannot decode a quoted diff path: ' + quoted);
+		}
+		bytes.push(escaped);
+		i += 1;
+	}
+	return Buffer.from(bytes).toString('utf8');
+};
+
+/** New path of one `+++` header, or null for `/dev/null`; an unreadable path fails instead of skipping it. */
+const diffPath = (line: string): string | null => {
+	const spec = line.slice(4);
+	if (spec === '/dev/null') {
+		return null;
+	}
+	let text = spec;
+	if (spec.startsWith('"')) {
+		const close = spec.lastIndexOf('"');
+		const rest = spec.slice(close + 1);
+		if (close < 1 || (rest !== '' && rest !== '\t')) {
+			throw new Error('cannot parse the changed path in ' + line);
+		}
+		text = unquoteGitPath(spec.slice(0, close + 1));
+	} else if (text.endsWith('\t')) {
+		// git appends a tab when the name contains a space
+		text = text.slice(0, -1);
+	}
+	if (!text.startsWith('b/') || text.length === 2) {
+		throw new Error('cannot parse the changed path in ' + line);
+	}
+	return text.slice(2);
+};
+
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
 
 const hunkToTouch = (line: string): Touch | null => {
@@ -142,8 +205,9 @@ export const parseTouches = (diff: string): Map<string, Touch[]> => {
 		const touch = hunkToTouch(line);
 		if (line.startsWith('+++ ')) {
 			current = [];
-			if (line.startsWith('+++ b/')) {
-				touches.set(line.slice(6), current);
+			const file = diffPath(line);
+			if (file !== null) {
+				touches.set(file, current);
 			}
 		} else if (touch) {
 			deletion = touch.between ? { ...touch } : undefined;
@@ -192,13 +256,54 @@ const touchedFunctions = (
 	return [...owners];
 };
 
+/** Base-tree snapshot, loaded at most once and only when a touched function is above the cap. */
+export type BaseLoader = () => CoderotSnapshot;
+
+const EMPTY_BASE: CoderotSnapshot = { files: [], blobs: {} };
+
+const nameCount = (fns: CoderotFunction[], name: string): number =>
+	fns.filter((fn) => fn.name === name).length;
+
+/**
+ * Base complexity of a head function, or undefined when it cannot be identified: same file (renames
+ * followed), and its name unique in both trees (two overloads cannot be told apart, so they fail closed).
+ */
+const baseComplexity = (
+	head: CoderotFunction[],
+	snapshot: CoderotSnapshot,
+	file: string,
+	fn: CoderotFunction,
+): number | undefined => {
+	const found = snapshot.files.find((entry) => entry.path === file);
+	const blob = found ? snapshot.blobs[found.blob] : undefined;
+	if (!blob || nameCount(head, fn.name) !== 1) {
+		return undefined;
+	}
+	const same = blob.functions.filter((other) => other.name === fn.name);
+	return same.length === 1 ? same[0].cognitive : undefined;
+};
+
+/** A function above the cap passes only if it existed at the base and went strictly down. */
+const verdict = (fn: CoderotFunction, was: number | undefined, cap: number) =>
+	fn.cognitive <= cap
+		? 'ok'
+		: was !== undefined && was > cap && fn.cognitive < was
+			? 'ok'
+			: was !== undefined && was > cap
+				? 'not-lowered'
+				: 'new-over-cap';
+
 export const checkFunctionCap = (
 	snapshot: CoderotSnapshot,
 	touches: Map<string, Touch[]>,
 	baseline: Baseline,
 	config: QualityConfig,
-): string[] =>
-	snapshot.files.flatMap((file) => {
+	base: BaseLoader = () => EMPTY_BASE,
+	/** New path -> old path, from `git diff --numstat -M`: a renamed file keeps its base functions. */
+	renames: Map<string, string> = new Map(),
+): string[] => {
+	let baseSnap: CoderotSnapshot | undefined;
+	return snapshot.files.flatMap((file) => {
 		const fileTouches = touches.get(file.path);
 		const blob = snapshot.blobs[file.blob];
 		if (!fileTouches || !blob || !classifyPath(file.path, config)) {
@@ -212,23 +317,42 @@ export const checkFunctionCap = (
 						(waiver) => waiverKey(waiver) === file.path + '::' + fn.name,
 					),
 			)
-			.map(
-				(fn) =>
-					'FUNCTION ' +
-					file.path +
-					':' +
-					fn.start +
-					' ' +
-					fn.name +
-					': cognitive complexity ' +
-					fn.cognitive +
-					' > ' +
-					baseline.functionCap +
-					'. A new or modified function must be <= ' +
-					baseline.functionCap +
-					': split it.',
-			);
+			.flatMap((fn) => {
+				baseSnap ??= base();
+				const was = baseComplexity(
+					blob.functions,
+					baseSnap,
+					renames.get(file.path) ?? file.path,
+					fn,
+				);
+				const result = verdict(fn, was, baseline.functionCap);
+				if (result === 'ok') {
+					return [];
+				}
+				const where =
+					'FUNCTION ' + file.path + ':' + fn.start + ' ' + fn.name + ': cognitive complexity ';
+				return result === 'not-lowered'
+					? [
+							where +
+								fn.cognitive +
+								' (was ' +
+								was +
+								') > ' +
+								baseline.functionCap +
+								'. A function above the cap must go down in every PR that touches it.',
+						]
+					: [
+							where +
+								fn.cognitive +
+								' > ' +
+								baseline.functionCap +
+								'. A new or modified function must be <= ' +
+								baseline.functionCap +
+								': split it.',
+						];
+			});
 	});
+};
 
 /** `git diff --numstat -M` prints renames as `a => b` or `d/{a => b}/x`: keep the new path. */
 export const renamedTo = (name: string): string =>
@@ -236,6 +360,23 @@ export const renamedTo = (name: string): string =>
 		.replace(/\{[^{}]* => ([^{}]*)\}/, '$1')
 		.replace(/^.* => /, '')
 		.replace('//', '/');
+
+/** Old path of the same numstat name. */
+const renamedFrom = (name: string): string =>
+	name
+		.replace(/\{([^{}]*) => [^{}]*\}/, '$1')
+		.replace(/ => .*$/, '')
+		.replace('//', '/');
+
+/** New path -> old path of every rename in `git diff --numstat -M` output. */
+export const parseRenames = (numstat: string): Map<string, string> =>
+	new Map(
+		numstat
+			.split('\n')
+			.map((line) => line.split('\t').slice(2).join('\t'))
+			.filter((name) => name.includes(' => '))
+			.map((name): [string, string] => [renamedTo(name), renamedFrom(name)]),
+	);
 
 /** Only added lines count: deleting code is cheap to review and must never push a PR over the budget. */
 export const countSizedLines = (
