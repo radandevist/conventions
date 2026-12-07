@@ -67,7 +67,9 @@ export const checkBaselineNotRaised = (
 		return [
 			'BASELINE introduced: the base branch has no quality.config.json; only the owner can allow it with the "' +
 				OWNER_LABEL +
-				'" label.',
+				'" label: add the owner label "' +
+				OWNER_LABEL +
+				'" to introduce the first baseline.',
 		];
 	}
 	const was = thresholds(before);
@@ -309,13 +311,49 @@ export const checkFunctionCap = (
 		if (!fileTouches || !blob || !classifyPath(file.path, config)) {
 			return [];
 		}
-		return touchedFunctions(blob.functions, fileTouches)
+		const waived = (fn: CoderotFunction) =>
+			baseline.exceptions.some(
+				(waiver) => waiverKey(waiver) === file.path + '::' + fn.name,
+			);
+		// A waiver covers the functions that existed, never a new overload above the cap.
+		const waivedNames = [
+			...new Set(
+				blob.functions
+					.filter((fn) => fn.cognitive > baseline.functionCap && waived(fn))
+					.map((fn) => fn.name),
+			),
+		];
+		const grown = waivedNames.flatMap((name) => {
+			baseSnap ??= base();
+			const found = baseSnap.files.find(
+				(entry) => entry.path === (renames.get(file.path) ?? file.path),
+			);
+			const before = (found ? baseSnap.blobs[found.blob]?.functions ?? [] : []).filter(
+				(fn) => fn.name === name && fn.cognitive > baseline.functionCap,
+			).length;
+			const now = blob.functions.filter(
+				(fn) => fn.name === name && fn.cognitive > baseline.functionCap,
+			).length;
+			return now > before
+				? [
+						'FUNCTION ' +
+							file.path +
+							' ' +
+							name +
+							': ' +
+							now +
+							' functions above the cap ' +
+							baseline.functionCap +
+							' (was ' +
+							before +
+							'). An exception never covers a new function above the cap.',
+					]
+				: [];
+		});
+		return [...grown, ...touchedFunctions(blob.functions, fileTouches)
 			.filter(
 				(fn) =>
-					fn.cognitive > baseline.functionCap &&
-					!baseline.exceptions.some(
-						(waiver) => waiverKey(waiver) === file.path + '::' + fn.name,
-					),
+					fn.cognitive > baseline.functionCap && !waived(fn),
 			)
 			.flatMap((fn) => {
 				baseSnap ??= base();
@@ -350,7 +388,7 @@ export const checkFunctionCap = (
 								baseline.functionCap +
 								': split it.',
 						];
-			});
+			})];
 	});
 };
 

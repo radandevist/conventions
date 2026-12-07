@@ -40,9 +40,11 @@ export const DEFAULT_EXTENSIONS = [
 ];
 
 /** Test files are measured (they have their own zone) but never count toward the PR size cap. */
+const TEST_EXTENSIONS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 'cs'];
+
+/** Code files only: `docker-compose.test.yml` and the like are config and keep counting toward the size cap. */
 export const DEFAULT_TESTS = [
-	'**/*.test.*',
-	'**/*.spec.*',
+	...TEST_EXTENSIONS.flatMap((ext) => ['**/*.test.' + ext, '**/*.spec.' + ext]),
 	'**/*.Spec.cs',
 	'**/__tests__/**',
 ];
