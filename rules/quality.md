@@ -58,6 +58,13 @@ number is a config PR in the project. A change of the rule's meaning is a major 
   (`<zone>.<metric>=<value>`, `functionCap=…`, `prSizeMaxLines=…`, `tolerancePer1k=…`, or
   `exception:<path>::<name>`), reviewed through CODEOWNERS. The merge queue has no labels; a raise
   lands there only through `ownerApproved`. Only approvals added by the PR count, never a stale one.
+- **First baseline (bootstrap).** When the base branch has no `quality.config.json`, introducing it
+  passes only with the owner label `quality-baseline-exception` on the PR; without it the check
+  fails and says to add the label. The merge queue has no labels and lets an already-approved
+  introduction through. After that merge the baseline rules above apply.
+- **Exceptions cover existing functions only.** A waiver `<path>::<name>` never covers a new function
+  above the cap: per (file, name) the count of functions above `functionCap` may not grow versus the
+  base, even with a waiver.
 - **Owner-only controls are constants.** The label names (`size-exception`,
   `quality-baseline-exception`) and the rule « only the owner raises a baseline or allows a large
   PR » are compiled into this package, never read from a file a PR can edit. Each project protects

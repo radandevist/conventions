@@ -130,7 +130,7 @@ test('counts a pure deletion inside a function and honours exceptions', () => {
 		],
 	};
 	assert.deepEqual(
-		checkFunctionCap(snap, diff('@@ -20,2 +19,0 @@'), waived, current),
+		checkFunctionCap(snap, diff('@@ -20,2 +19,0 @@'), waived, current, () => snap),
 		[],
 	);
 });
@@ -288,6 +288,11 @@ test('allows lowering, an owner-labelled bootstrap and the owner label', () => {
 		[],
 	);
 	assert.equal(checkBaselineNotRaised(null, current, []).length, 1);
+	assert.match(
+		checkBaselineNotRaised(null, current, [])[0],
+		/add the owner label "quality-baseline-exception" to introduce the first baseline/,
+	);
+	assert.equal(checkBaselineNotRaised(null, current, ['size-exception']).length, 1);
 	assert.deepEqual(
 		checkBaselineNotRaised(
 			current,
@@ -483,6 +488,23 @@ test('a renamed file keeps its base functions', () => {
 			['b', 'a'],
 		],
 	);
+});
+
+test('an exception never covers a new function above the cap with the same name', () => {
+	const waived = {
+		...baseline(),
+		exceptions: [{ path: 'apps/api/Modules/A.cs', name: 'big', reason: 'legacy' }],
+	};
+	const run = (head: ReturnType<typeof fn>, base: ReturnType<typeof fn>) =>
+		checkFunctionCap(snapshot(head), diff('@@ -12 +12 @@'), waived, config(), () =>
+			snapshot(base),
+		);
+	const one = fn(20);
+	const two = [...fn(20), { name: 'big', start: 40, end: 60, cognitive: 30 }];
+	assert.deepEqual(run(one, one), []);
+	assert.equal(run(two, one).length, 1);
+	assert.match(run(two, one)[0], /exception never covers/);
+	assert.deepEqual(run(two, two), []);
 });
 
 test('parseTouches decodes git-quoted octal paths', () => {

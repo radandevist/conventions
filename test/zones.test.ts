@@ -99,6 +99,11 @@ test('detects test files and size exemptions with sensible defaults', () => {
 	assert.equal(isTestPath('apps/front/src/__tests__/a.ts', current), true);
 	assert.equal(isTestPath('apps/front/src/__mocks__/a.ts', current), false);
 
+	// Default globs only (the helper config overrides `tests`): test yml are config and count.
+	const defaults = { ...current, tests: undefined };
+	assert.equal(isSizeExempt('docker-compose.test.yml', defaults), false);
+	assert.equal(isSizeExempt('infra/traefik-dynamic.test.yml', defaults), false);
+	assert.equal(isSizeExempt('src/a.test.mjs', defaults), true);
 	assert.equal(isSizeExempt('pnpm-lock.yaml', current), true);
 	assert.equal(isSizeExempt('apps/front/pnpm-lock.yaml', current), true);
 	assert.equal(isSizeExempt('apps/front/src/a.test.tsx', current), true);
