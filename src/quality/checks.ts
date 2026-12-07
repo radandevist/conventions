@@ -1,0 +1,271 @@
+import type { Baseline, QualityConfig, ZoneBaseline } from './config.ts';
+import type { CoderotFunction, CoderotSnapshot } from './snapshot.ts';
+import { classifyPath, isSizeExempt } from './zones.ts';
+
+/** Owner-only controls: constants here, never in a file a PR can edit. */
+export const SIZE_LABEL = 'size-exception';
+export const OWNER_LABEL = 'quality-baseline-exception';
+
+const KEYS = ['complexityPer1k', 'duplicationPer1k'] as const;
+
+const zoneNums = (
+	zones: Record<string, ZoneBaseline>,
+): Record<string, number> =>
+	Object.fromEntries(
+		Object.keys(zones).flatMap((zone) =>
+			KEYS.map((key) => [zone + '.' + key, zones[zone][key]]),
+		),
+	);
+
+/** Ratchet: every zone metric must stay <= committed baseline + tolerance. */
+export const checkRatchet = (
+	measured: Record<string, ZoneBaseline>,
+	baseline: Baseline,
+): string[] => {
+	const limit = zoneNums(baseline.zones);
+	const now = zoneNums(measured);
+	return Object.keys(limit)
+		.filter((key) => !(now[key] <= limit[key] + baseline.tolerancePer1k))
+		.map(
+			(key) =>
+				'RATCHET ' +
+				key +
+				': ' +
+				now[key] +
+				' > baseline ' +
+				limit[key] +
+				' (+' +
+				baseline.tolerancePer1k +
+				' tolerance). Reduce complexity/duplication in this zone; never raise the baseline without an owner exception.',
+		);
+};
+
+const waiverKey = (waiver: { path: string; name: string }): string =>
+	waiver.path + '::' + waiver.name;
+
+const thresholds = (baseline: Baseline): Map<string, number> =>
+	new Map([
+		['functionCap', baseline.functionCap],
+		['prSizeMaxLines', baseline.prSizeMaxLines],
+		['tolerancePer1k', baseline.tolerancePer1k],
+		...Object.entries(zoneNums(baseline.zones)),
+	]);
+
+/** The PR baseline may only get stricter than the base branch's (owner label aside). */
+export const checkBaselineNotRaised = (
+	before: Baseline | null,
+	after: Baseline,
+	labels: string[],
+): string[] => {
+	if (labels.includes(OWNER_LABEL)) {
+		return [];
+	}
+	if (!before) {
+		return [
+			'BASELINE introduced: the base branch has no quality.config.json; only the owner can allow it with the "' +
+				OWNER_LABEL +
+				'" label.',
+		];
+	}
+	const was = thresholds(before);
+	const now = thresholds(after);
+	const known = new Set(before.exceptions.map(waiverKey));
+	// Only approvals added by this PR count: a stale entry cannot re-authorize a later raise.
+	const old = new Set(before.ownerApproved);
+	const approved = new Set(after.ownerApproved.filter((entry) => !old.has(entry)));
+	const raised = [
+		...[...was]
+			.filter(([key, value]) => (now.get(key) ?? 0) > value)
+			.map(([key, value]) => ({
+				id: key + '=' + now.get(key),
+				text: key + ' ' + value + ' -> ' + now.get(key),
+			})),
+		// Removing a zone or a threshold would stop judging it: that is a loosening, not a cleanup.
+		...[...was.keys()]
+			.filter((key) => !now.has(key))
+			.map((key) => ({
+				id: key + '=removed',
+				text: key + ' removed',
+			})),
+		...after.exceptions
+			.filter((waiver) => !known.has(waiverKey(waiver)))
+			.map((waiver) => ({
+				id: 'exception:' + waiverKey(waiver),
+				text: 'new exception ' + waiverKey(waiver),
+			})),
+	].filter((raise) => !approved.has(raise.id));
+	return raised.map(
+		(raise) =>
+			'BASELINE raised (' +
+			raise.text +
+			'). A baseline never rises; only the owner can allow it: the "' +
+			OWNER_LABEL +
+			'" label on the PR, or "' +
+			raise.id +
+			'" in ownerApproved (CODEOWNERS review).',
+	);
+};
+
+export interface Touch {
+	start: number;
+	end: number;
+	/** Pure deletion between lines start and end: only touches a function spanning both. */
+	between: boolean;
+	/** Pure deletion of only blank/comment lines: no function is modified. */
+	trivial?: boolean;
+}
+
+const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
+
+const hunkToTouch = (line: string): Touch | null => {
+	const match = HUNK.exec(line);
+	if (!match) {
+		return null;
+	}
+	const start = Number(match[1]);
+	const count = match[2] === undefined ? 1 : Number(match[2]);
+	if (count === 0) {
+		return { start, end: start + 1, between: true };
+	}
+	return { start, end: start + count - 1, between: false };
+};
+
+/** Parses `git diff -U0` output into touched new-file line ranges per path. */
+export const parseTouches = (diff: string): Map<string, Touch[]> => {
+	const touches = new Map<string, Touch[]>();
+	let current: Touch[] = [];
+	let deletion: Touch | undefined;
+	for (const line of diff.split('\n')) {
+		const touch = hunkToTouch(line);
+		if (line.startsWith('+++ ')) {
+			current = [];
+			if (line.startsWith('+++ b/')) {
+				touches.set(line.slice(6), current);
+			}
+		} else if (touch) {
+			deletion = touch.between ? { ...touch } : undefined;
+			current.push(deletion ?? touch);
+		} else if (deletion && line.startsWith('-')) {
+			// trivial only when every deleted line is blank or a comment
+			const blank = /^-\s*(\/\/|\/\*|\*|#|$)/.test(line);
+			deletion.trivial = deletion.trivial !== false && blank;
+		}
+	}
+	return touches;
+};
+
+/** Innermost function whose body holds the line: a nested function is judged alone. */
+const ownerOf = (
+	functions: CoderotFunction[],
+	line: number,
+): CoderotFunction | undefined =>
+	functions
+		.filter((fn) => line >= fn.start && line <= fn.end)
+		.sort((a, b) => a.end - a.start - (b.end - b.start))[0];
+
+const touchedLines = (touch: Touch): number[] => {
+	if (touch.between) {
+		return touch.trivial ? [] : [touch.start, touch.end];
+	}
+	return Array.from(
+		{ length: touch.end - touch.start + 1 },
+		(_, index) => touch.start + index,
+	);
+};
+
+/** Functions of one file whose own body holds a touched line. */
+const touchedFunctions = (
+	functions: CoderotFunction[],
+	touches: Touch[],
+): CoderotFunction[] => {
+	const lines = touches.flatMap(touchedLines);
+	const owners = new Set<CoderotFunction>();
+	for (const line of lines) {
+		const owner = ownerOf(functions, line);
+		if (owner) {
+			owners.add(owner);
+		}
+	}
+	return [...owners];
+};
+
+export const checkFunctionCap = (
+	snapshot: CoderotSnapshot,
+	touches: Map<string, Touch[]>,
+	baseline: Baseline,
+	config: QualityConfig,
+): string[] =>
+	snapshot.files.flatMap((file) => {
+		const fileTouches = touches.get(file.path);
+		const blob = snapshot.blobs[file.blob];
+		if (!fileTouches || !blob || !classifyPath(file.path, config)) {
+			return [];
+		}
+		return touchedFunctions(blob.functions, fileTouches)
+			.filter(
+				(fn) =>
+					fn.cognitive > baseline.functionCap &&
+					!baseline.exceptions.some(
+						(waiver) => waiverKey(waiver) === file.path + '::' + fn.name,
+					),
+			)
+			.map(
+				(fn) =>
+					'FUNCTION ' +
+					file.path +
+					':' +
+					fn.start +
+					' ' +
+					fn.name +
+					': cognitive complexity ' +
+					fn.cognitive +
+					' > ' +
+					baseline.functionCap +
+					'. A new or modified function must be <= ' +
+					baseline.functionCap +
+					': split it.',
+			);
+	});
+
+/** `git diff --numstat -M` prints renames as `a => b` or `d/{a => b}/x`: keep the new path. */
+export const renamedTo = (name: string): string =>
+	name
+		.replace(/\{[^{}]* => ([^{}]*)\}/, '$1')
+		.replace(/^.* => /, '')
+		.replace('//', '/');
+
+/** Only added lines count: deleting code is cheap to review and must never push a PR over the budget. */
+export const countSizedLines = (
+	numstat: string,
+	config: QualityConfig,
+): number => {
+	let total = 0;
+	for (const line of numstat.split('\n')) {
+		const [added, , ...rest] = line.split('\t');
+		const file = renamedTo(rest.join('\t'));
+		if (!file || isSizeExempt(file, config) || added === '-') {
+			continue;
+		}
+		total += Number(added);
+	}
+	return total;
+};
+
+export const checkPrSize = (
+	lines: number,
+	labels: string[],
+	baseline: Baseline,
+): string[] => {
+	if (lines <= baseline.prSizeMaxLines || labels.includes(SIZE_LABEL)) {
+		return [];
+	}
+	return [
+		'SIZE ' +
+			lines +
+			' added lines (excluding tests, generated files, migrations, lockfiles, snapshots) > ' +
+			baseline.prSizeMaxLines +
+			'. Split the PR; only the owner may allow it with the "' +
+			SIZE_LABEL +
+			'" label.',
+	];
+};
