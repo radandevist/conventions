@@ -19,6 +19,8 @@ Reviewers inflate severity; paste this into every review brief.
 - **MEDIUM**: it works, but a real user will hit a visible problem (a wrong day shown, a control that
   does nothing in a common case).
 - **MINOR**: everything else (style, test strength, theoretical cases, a few pixels, docs).
+- **A quality-gate breach is never a MINOR**: it is a blocking QUALITY finding (see
+  [quality](../quality.md)) and stops the merge like a MEDIUM or above.
 - **No scenario, no severity.** A finding above MINOR states the concrete real-use scenario (who does
   what, what breaks). Without one it is MINOR.
 - The author re-checks every MEDIUM-or-above finding at its file and line before fixing; if the
