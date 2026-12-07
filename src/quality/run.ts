@@ -1,7 +1,7 @@
 import process from 'node:process';
 
-import { checkBaselineNotRaised, checkFunctionCap, checkPrSize, checkRatchet, countSizedLines, OWNER_LABEL, parseTouches, SIZE_LABEL } from './checks.ts';
-import { readSnapshot } from './coderot.ts';
+import { checkBaselineNotRaised, checkFunctionCap, checkPrSize, checkRatchet, countSizedLines, OWNER_LABEL, parseRenames, parseTouches, SIZE_LABEL } from './checks.ts';
+import { measureCommit, readSnapshot } from './coderot.ts';
 import { baselineOf, loadConfig, readConfigAt, type QualityConfig } from './config.ts';
 import { baseRef, git, mergeParent, policyFor, readEvent, repoRoot, resolveBase } from './git.ts';
 import { assertCoverage, assertSnapshot, measureZones, toBaselineZones, type CoderotSnapshot } from './snapshot.ts';
@@ -49,6 +49,14 @@ export const runQuality = (options: QualityOptions = {}): number => {
 
 	const queueIntro =
 		process.env.GITHUB_EVENT_NAME === 'merge_group' && !baseConfig;
+	// Measured only when a touched function is above the cap; a base equal to HEAD reuses the scanned tree.
+	const loadBase = (): CoderotSnapshot =>
+		git(['rev-parse', base], root).trim() === git(['rev-parse', 'HEAD'], root).trim()
+			? snapshot
+			: measureCommit(base, root);
+	// Unquoted numstat paths: parseRenames/countSizedLines read them raw.
+	const numstat = git(['-c', 'core.quotePath=false', 'diff', '--numstat', '-M', base, 'HEAD'], root);
+	const renames = parseRenames(numstat);
 	const errors = [
 		...(policy.baseline
 			? checkBaselineNotRaised(
@@ -63,13 +71,12 @@ export const runQuality = (options: QualityOptions = {}): number => {
 			parseTouches(git(['diff', '-U0', '-M', base, 'HEAD'], root)),
 			baseline,
 			scope,
+			loadBase,
+			renames,
 		),
 		...(policy.size
 			? checkPrSize(
-					countSizedLines(
-						git(['diff', '--numstat', '-M', base, 'HEAD'], root),
-						scope,
-					),
+					countSizedLines(numstat, scope),
 					labels,
 					baseline,
 				)

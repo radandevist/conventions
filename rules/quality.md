@@ -32,7 +32,10 @@ PublyApp's zones are the reference:
 
 1. **Function cap.** Every function you add, or modify (the PR diff touches a line in its own body,
    not only in a nested function), has a cognitive complexity of **`functionCap` or less** (PublyApp:
-   15). Split it otherwise.
+   15). Split it otherwise. A function already above the cap at the base (same file, renames
+   followed, same name) may be touched if its cognitive complexity goes **strictly down**; equal or
+   higher fails, and a new or renamed function is judged at the cap. Why: a too-complex function
+   can then be refactored step by step instead of in one risky PR.
 2. **No zone may rise.** Complexity and duplicated lines per 1,000 source lines (SLOC) of each zone
    stay at or below the committed baseline, plus `tolerancePer1k` (PublyApp: 0.5). Reuse an existing
    helper instead of copying code, in tests too.
