@@ -21,30 +21,45 @@
 	},
 	"files": [
 		"dist",
+		"lint",
 		"vendor",
 		"rules",
 		"examples",
 		"README.md",
-		"LICENSE"
+		"LICENSE",
+		"!dist/lint"
 	],
 	"publishConfig": {
 		"access": "public"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
-		"test": "node --test test/*.test.ts",
+		"build": "pnpm build:lint-plugins && tsc -p tsconfig.json",
+		"test": "pnpm build:lint-plugins && node --test test/*.test.ts test/lint/*.test.ts test/lint/anti-slop/*.test.ts",
 		"prepack": "pnpm build && node scripts/vendor-coderot.mjs",
 		"changeset": "changeset",
 		"version-packages": "changeset version",
-		"release": "changeset publish"
+		"release": "changeset publish",
+		"build:lint-plugins": "tsdown --config tsdown.lint.config.ts"
 	},
 	"devDependencies": {
 		"@changesets/cli": "^3.0.3",
+		"@oxlint/plugins": "^1.96.0",
 		"@types/node": "24.10.1",
+		"oxlint": "^1.96.0",
+		"tsdown": "^0.23.8",
 		"typescript": "5.9.3"
 	},
 	"dependencies": {
 		"@coderot-ai/cli": "1.5.0",
 		"yaml": "2.9.1"
+	},
+	"exports": {
+		"./oxlint": "./lint/oxlint.json",
+		"./oxlint-react": "./lint/oxlint-react.json",
+		"./oxfmt": "./lint/oxfmt.json",
+		"./oxlint.json": "./lint/oxlint.json",
+		"./oxlint-react.json": "./lint/oxlint-react.json",
+		"./oxfmt.json": "./lint/oxfmt.json",
+		"./package.json": "./package.json"
 	}
 }
