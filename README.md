@@ -71,7 +71,7 @@ PR. Protect `quality.config.json` with CODEOWNERS.
 First baseline: if the base branch has no `quality.config.json`, the PR that introduces it passes
 only with the `quality-baseline-exception` label (the merge queue lets it through). Default test
 globs match code files only (`.ts .tsx .js .jsx .mjs .cjs .mts .cts .cs`), so `*.test.yml` files
-count toward the PR size; override with `tests`. An exception never covers a new function above the
+count toward the PR size; `tests` adds globs to these defaults (it does not replace them). An exception never covers a new function above the
 cap sharing its name in the same file.
 
 Local overrides: `QUALITY_BASE=<rev>` (diff base) and `QUALITY_SIZE_EXCEPTION=1` (mimics the
