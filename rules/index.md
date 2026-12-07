@@ -13,3 +13,16 @@ through a versioned GitHub URL. Never DigitalPrevention.
 - [SOLID](architecture/solid.md) — the five principles: the rule, the sign of a violation, why.
 - [Design patterns](architecture/design-patterns.md) — problem → pattern: sign, shape, when not; all 23
   Gang of Four patterns named.
+- [Pull requests](agents/pull-requests.md) — draft from the first commit, Conventional Commits title,
+  one issue per PR, clickable numbers.
+- [Worktrees, processes and the shared machine](agents/worktrees-and-machine.md) — one worktree per
+  agent, cleanup after merge, exact-PID kills, no prune, no bare stash, bounded heavy commands.
+- [UI evidence](agents/ui-evidence.md) — annotated captures on every UI PR, checked before posting;
+  visual and composition rules live in radan-ui.
+- [Reviews and merging](agents/reviews.md) — fresh reviewer, CRITICAL/MAJOR/MEDIUM/MINOR rubric, merge
+  gate, owner approves each merge.
+- [Secrets](agents/secrets.md) — never read `.env*`, never print keys, test presence only.
+- [Briefing agents](agents/agent-briefs.md) — brief as a file, Secrets/Writes/navigation blocks, written
+  report, independent check of "DONE".
+- [Talking to the owner](agents/talking-to-the-owner.md) — simple French, one decision per message,
+  « Fait / En cours / Après ».
