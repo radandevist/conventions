@@ -12,6 +12,7 @@ Rules:
 - [Code quality](rules/quality.md) — palier 1: function cap, no zone may rise, PR size cap.
 - [pnpm catalog](rules/catalog.md) — one declaration per shared dependency version.
 - [CI rules](rules/ci.md) — fast, honest CI (two gates, budgets, how to make it fast).
+- [Lint and format](rules/lint.md) — shared oxlint/oxfmt config (`oxlint`, `oxlint-react`, `oxfmt`) and the `house` / `anti-slop` plugins.
 - [Ports and adapters](rules/architecture/ports-and-adapters.md) — service → small ports (interface segregation) → `<Library><Function>Adapter`.
 
 ## Install
@@ -25,6 +26,16 @@ The package ships the compiled CLI in `dist/`, the rule texts in `rules/`, and t
 configs in `examples/`. `@coderot-ai/cli` and its exact dependency closure are vendored into the
 published tarball at pack time (`scripts/vendor-coderot.mjs`), so a consumer's lockfile cannot
 resolve another version of the measurement tool.
+
+## Lint and format config
+
+```json
+{ "extends": ["./node_modules/@radandevist/conventions/lint/oxlint-react.json"] }
+```
+
+Exports: `@radandevist/conventions/oxlint` (framework-free TypeScript), `/oxlint-react` (extends it with
+React), `/oxfmt`. The `house` and `anti-slop` plugins are compiled into `dist/lint/plugins/` and loaded by
+the configs; nothing else to install. See [rules/lint.md](rules/lint.md).
 
 ## CLI
 

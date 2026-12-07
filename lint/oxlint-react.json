@@ -1,0 +1,45 @@
+{
+	"extends": [
+		"./oxlint.json"
+	],
+	"plugins": [
+		"unicorn",
+		"typescript",
+		"oxc",
+		"vitest",
+		"react"
+	],
+	"settings": {
+		"react": {
+			"version": "19.3"
+		}
+	},
+	"rules": {
+		"react/self-closing-comp": "error",
+		"react/rules-of-hooks": "error",
+		"react/error-boundaries": "error",
+		"react/globals": "error",
+		"react/immutability": "error",
+		"react/incompatible-library": "error",
+		"react/preserve-manual-memoization": "error",
+		"react/purity": "error",
+		"react/refs": "error",
+		"react/set-state-in-effect": "error",
+		"react/set-state-in-render": "error",
+		"react/static-components": "error",
+		"react/use-memo": "error",
+		"react/void-use-memo": "error",
+		"react/unsupported-syntax": "error",
+		"react/no-deriving-state-in-effects": "error",
+		"react/invariant": "error",
+		"react/rule-suppression": "error",
+		"react/syntax": "error",
+		"react/todo": "error",
+		"react/capitalized-calls": "error",
+		"react/exhaustive-effect-dependencies": "error",
+		"react/hooks": "error",
+		"react/memo-dependencies": "error",
+		"house/arrow-function-components": "error",
+		"house/no-boolean-prop-soup": "warn"
+	}
+}
