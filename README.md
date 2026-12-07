@@ -12,6 +12,8 @@ Rules:
 - [Code quality](rules/quality.md) — palier 1: function cap, no zone may rise, PR size cap.
 - [pnpm catalog](rules/catalog.md) — one declaration per shared dependency version.
 - [CI rules](rules/ci.md) — fast, honest CI (two gates, budgets, how to make it fast).
+- [Agents' working rules](rules/index.md) — pull requests, worktrees and machine, UI captures, reviews,
+  secrets, briefs, talking to the owner (`rules/agents/`).
 - [Ports and adapters](rules/architecture/ports-and-adapters.md) — service → small ports (interface segregation) → `<Library><Function>Adapter`.
 
 ## Install
