@@ -1,5 +1,6 @@
 {
 	"$comment": "ShopKartOS-shaped example: a TypeScript-only project needs no C# or PublyApp concept. Replace the placeholder baselines with the numbers `conventions quality` prints on the base branch, then lower them when the zone improves. Protect this file with CODEOWNERS.",
+	"baseBranch": "origin/main",
 	"zones": [
 		{
 			"name": "tooling",

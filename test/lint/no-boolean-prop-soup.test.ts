@@ -145,5 +145,12 @@ new RuleTester().run(RULE_NAME, noBooleanPropSoup, {
 		i('type P = { hasA: boolean; hasB: boolean };\nconst Card = memo<P>(Existing);'),
 		i('type P = { hasA: boolean; hasB: boolean };\nconst Card = forwardRef<HTMLDivElement, P>(render);'),
 		i('type P = { hasA: boolean; hasB: boolean };\nconst Card: FC<P> = Existing;'),
+		i('type P = { hasA: boolean; hasB: boolean };\nconst Card: React.FC<P> = Existing;'),
+		i('type P = { hasA: boolean; hasB: boolean };\nconst Card: React.FunctionComponent<P> = Existing;'),
+		i('type P = { hasA: boolean; hasB: boolean };\nconst Card: React.VoidFunctionComponent<P> = Existing;'),
+		// A type parameter shadows `P` on the annotation, but not once an alias is entered.
+		i(
+			'type P = { hasA: boolean; hasB: boolean };\ntype CardProps = P;\nfunction Card<P>(props: CardProps & { value: P }) { return <div />; }',
+		),
 	],
 });

@@ -1,4 +1,4 @@
-import type { Context, Scope, Visitor } from '@oxlint/plugins';
+import type { Context, Fix, Fixer, Scope, Visitor } from '@oxlint/plugins';
 import type { ESTree } from '@oxlint/plugins';
 
 import { isSourceFile } from './path-scopes.ts';
@@ -9,9 +9,32 @@ import { isSourceFile } from './path-scopes.ts';
  * The rule is intentionally scoped to application/source package files and is
  * enabled in `.oxlintrc.json` at error level. It does not report test files,
  * scripts, server scripts, or obvious Node CLI entrypoints. It only reports:
- * the shared config cannot know a consumer's logger, so there is no autofix.
+ * without the `logger` option the shared config cannot know a consumer's logger, so there is no
+ * autofix. With `{ logger: { from, import, methods? } }` it rewrites `console.x(` to `<import>.x(`
+ * (only for methods the logger has; default info/warn/error) and adds the import when missing.
  */
 const CONSOLE_METHODS: ReadonlySet<string> = new Set(['log', 'warn', 'error', 'info', 'debug', 'trace']);
+
+interface LoggerOption {
+	from: string;
+	import: string;
+	methods?: string[];
+}
+const DEFAULT_LOGGER_METHODS = ['info', 'warn', 'error'];
+
+const hasLoggerImport = (program: ESTree.Program, logger: LoggerOption): boolean =>
+	program.body.some(
+		(statement) =>
+			statement.type === 'ImportDeclaration' &&
+			statement.source.value === logger.from &&
+			(statement.specifiers ?? []).some(
+				(s) =>
+					s.type === 'ImportSpecifier' &&
+					s.imported.type === 'Identifier' &&
+					s.imported.name === logger.import &&
+					s.local.name === logger.import,
+			),
+	);
 
 const hasNodeShebang = (context: Context): boolean => context.sourceCode?.text?.startsWith('#!') === true;
 
@@ -55,7 +78,25 @@ export const noConsoleInSource = {
 			description: 'Disallow console calls in app source files; use the app logger instead.',
 			recommended: false,
 		},
-		schema: [],
+		fixable: 'code' as const,
+		schema: [
+			{
+				type: 'object',
+				properties: {
+					logger: {
+						type: 'object',
+						properties: {
+							from: { type: 'string', minLength: 1 },
+							import: { type: 'string', minLength: 1 },
+							methods: { type: 'array', items: { type: 'string' } },
+						},
+						required: ['from', 'import'],
+						additionalProperties: false,
+					},
+				},
+				additionalProperties: false,
+			},
+		],
 		messages: {
 			unexpected: 'Use the app logger instead of `console.{{method}}(...)` in source files.',
 		},
@@ -65,7 +106,14 @@ export const noConsoleInSource = {
 			return {};
 		}
 
+		const logger = (context.options[0] as { logger?: LoggerOption } | undefined)?.logger;
+		const methods = new Set(logger?.methods ?? DEFAULT_LOGGER_METHODS);
+		let program: ESTree.Program | null = null;
+
 		return {
+			Program(node) {
+				program = node;
+			},
 			CallExpression(n) {
 				const callee = n.callee;
 
@@ -86,6 +134,20 @@ export const noConsoleInSource = {
 					node: n,
 					messageId: 'unexpected',
 					data: { method },
+					fix:
+						logger && program && methods.has(method)
+							? (fixer: Fixer): Fix[] => [
+									fixer.replaceText(callee, logger.import + '.' + method),
+									...(program && !hasLoggerImport(program, logger)
+										? [
+												fixer.insertTextBefore(
+													program,
+													'import { ' + logger.import + " } from '" + logger.from + "';\n",
+												),
+											]
+										: []),
+								]
+							: undefined,
 				});
 			},
 		};

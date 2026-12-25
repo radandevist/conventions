@@ -51,10 +51,17 @@ export const readEvent = (): EventPayload => {
 };
 
 /** The branch the PR targets (event base sha), not a hardcoded branch. */
-export const baseRef = (event: EventPayload): string =>
-	event.pull_request?.base?.sha ??
-	event.merge_group?.base_sha ??
-	'origin/develop';
+export const baseRef = (
+	event: EventPayload,
+	baseBranch = 'origin/develop',
+): string =>
+	event.pull_request?.base?.sha ?? event.merge_group?.base_sha ?? baseBranch;
+
+/** QUALITY_BASE is a local override: a PR or merge-queue event's base always wins over it. */
+export const localBase = (event: EventPayload): string | undefined =>
+	event.pull_request?.base?.sha || event.merge_group?.base_sha
+		? undefined
+		: process.env.QUALITY_BASE || undefined;
 
 /**
  * A pull_request checkout of refs/pull/N/merge is a synthetic merge: HEAD^1 is the target tip and
@@ -75,18 +82,24 @@ export const mergeParent = (
 	return parents.length === 3 && parents[2] === head ? parents[1] : null;
 };
 
-/** Diff base: the commit the checkout was actually built on (QUALITY_BASE overrides it). */
-export const resolveBase = (event: EventPayload, cwd: string): string => {
-	if (process.env.QUALITY_BASE) {
-		return process.env.QUALITY_BASE;
+/** Diff base: the commit the checkout was built on; else QUALITY_BASE, else the config `baseBranch`. */
+export const resolveBase = (
+	event: EventPayload,
+	cwd: string,
+	baseBranch?: string,
+): string => {
+	const local = localBase(event);
+	if (local) {
+		return local;
 	}
 	const merge = mergeParent(event, cwd);
 	if (merge) {
 		return merge;
 	}
-	const base = git(['merge-base', 'HEAD', baseRef(event)], cwd).trim();
+	const ref = baseRef(event, baseBranch);
+	const base = git(['merge-base', 'HEAD', ref], cwd).trim();
 	if (!base) {
-		throw new Error('cannot resolve a diff base against ' + baseRef(event));
+		throw new Error('cannot resolve a diff base against ' + ref);
 	}
 	return base;
 };

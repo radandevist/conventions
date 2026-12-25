@@ -3,7 +3,7 @@ import process from 'node:process';
 import { checkBaselineNotRaised, checkFunctionCap, checkPrSize, checkRatchet, countSizedLines, OWNER_LABEL, parseRenames, parseTouches, SIZE_LABEL } from './checks.ts';
 import { measureCommit, readSnapshot } from './coderot.ts';
 import { baselineOf, loadConfig, readConfigAt, type QualityConfig } from './config.ts';
-import { baseRef, git, mergeParent, policyFor, readEvent, repoRoot, resolveBase } from './git.ts';
+import { baseRef, git, localBase, mergeParent, policyFor, readEvent, repoRoot, resolveBase } from './git.ts';
 import { assertCoverage, assertSnapshot, measureZones, toBaselineZones, type CoderotSnapshot } from './snapshot.ts';
 
 export interface QualityOptions {
@@ -21,7 +21,7 @@ export const runQuality = (options: QualityOptions = {}): number => {
 	const root = repoRoot(cwd);
 	const headConfig = loadConfig(root, configPath);
 	const event = readEvent();
-	const base = resolveBase(event, root);
+	const base = resolveBase(event, root, headConfig.baseBranch);
 	const policy = policyFor(process.env.GITHUB_EVENT_NAME);
 	const local = process.env.GITHUB_EVENT_NAME === undefined;
 	const labels = [
@@ -32,9 +32,9 @@ export const runQuality = (options: QualityOptions = {}): number => {
 	// Zones come from the base revision, so a PR cannot stop judging a zone it is measured with.
 	// Thresholds are the head ones and may only rise when the owner approved it (checked below).
 	const tip =
-		process.env.QUALITY_BASE ??
+		localBase(event) ??
 		mergeParent(event, root) ??
-		baseRef(event);
+		baseRef(event, headConfig.baseBranch);
 	const baseConfig: QualityConfig | null = policy.baseline
 		? readConfigAt(root, tip, configPath)
 		: null;

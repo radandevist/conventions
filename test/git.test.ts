@@ -185,15 +185,13 @@ test('throws when the base cannot be resolved', () => {
 	});
 });
 
-test('honours QUALITY_BASE without touching git', () => {
+test('honours QUALITY_BASE without touching git, but a PR event base wins', () => {
 	process.env.QUALITY_BASE = 'origin/develop';
 	try {
-		assert.equal(
-			resolveBase(
-				{ pull_request: { base: { sha: 'deadbeef' } } },
-				os.tmpdir(),
-			),
-			'origin/develop',
+		assert.equal(resolveBase({}, os.tmpdir()), 'origin/develop');
+		assert.throws(
+			() => resolveBase({ pull_request: { base: { sha: 'deadbeef' } } }, os.tmpdir()),
+			/merge-base|failed/,
 		);
 	} finally {
 		delete process.env.QUALITY_BASE;
@@ -216,5 +214,19 @@ test('readConfigAt: null when absent, parsed when present, throws on an unreadab
 			() => readConfigAt(dir, 'deadbeef', 'quality.config.json'),
 			/cannot read/,
 		);
+	});
+});
+
+test('baseBranch is the diff base when no event and no QUALITY_BASE', () => {
+	withRepo((dir) => {
+		delete process.env.QUALITY_BASE;
+		write(dir, 'base.ts', 'export const base = 1;\n');
+		const tip = commit(dir, 'base');
+		git(dir, 'branch', 'trunk');
+		write(dir, 'x.ts', 'export const x = 1;\n');
+		commit(dir, 'work');
+		assert.equal(resolveBase({}, dir, 'trunk'), tip);
+		assert.equal(baseRef({}, 'trunk'), 'trunk');
+		assert.equal(baseRef({ pull_request: { base: { sha: 'abc' } } }, 'trunk'), 'abc');
 	});
 });
