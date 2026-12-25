@@ -22,19 +22,48 @@ interface LoggerOption {
 }
 const DEFAULT_LOGGER_METHODS = ['info', 'warn', 'error'];
 
-const hasLoggerImport = (program: ESTree.Program, logger: LoggerOption): boolean =>
-	program.body.some(
-		(statement) =>
-			statement.type === 'ImportDeclaration' &&
-			statement.source.value === logger.from &&
-			(statement.specifiers ?? []).some(
-				(s) =>
-					s.type === 'ImportSpecifier' &&
-					s.imported.type === 'Identifier' &&
-					s.imported.name === logger.import &&
-					s.local.name === logger.import,
-			),
-	);
+/** Local name of an existing value import of the logger (named, default or namespace), else null. */
+const loggerLocal = (program: ESTree.Program, logger: LoggerOption): string | null => {
+	for (const st of program.body) {
+		if (st.type !== 'ImportDeclaration' || st.source.value !== logger.from || st.importKind === 'type') {
+			continue;
+		}
+		for (const sp of st.specifiers ?? []) {
+			if (sp.type === 'ImportSpecifier' && sp.importKind === 'type') {
+				continue;
+			}
+			if (
+				sp.type !== 'ImportSpecifier' ||
+				(sp.imported.type === 'Identifier' ? sp.imported.name : sp.imported.value) === logger.import
+			) {
+				return sp.local.name;
+			}
+		}
+	}
+	return null;
+};
+
+/** The last leading directive (`'use client'`...): an import must follow it, not precede it. */
+const lastDirective = (program: ESTree.Program): ESTree.Node | null => {
+	let last: ESTree.Node | null = null;
+	for (const st of program.body) {
+		if (st.type !== 'ExpressionStatement' || typeof st.directive !== 'string') {
+			break;
+		}
+		last = st;
+	}
+	return last;
+};
+
+/** `name` is bound below the module scope, or at module scope by something other than the logger import. */
+const isNameShadowed = (scope: Scope | null, name: string, importedHere: boolean): boolean => {
+	for (let s = scope; s !== null && s.type !== 'global'; s = s.upper) {
+		if (s.set.has(name) && !(importedHere && s.type === 'module')) {
+			return true;
+		}
+	}
+	return false;
+};
 
 const hasNodeShebang = (context: Context): boolean => context.sourceCode?.text?.startsWith('#!') === true;
 
@@ -126,27 +155,33 @@ export const noConsoleInSource = {
 					return;
 				}
 
-				if (isConsoleShadowed(context.sourceCode.getScope(n))) {
+				const scope = context.sourceCode.getScope(n);
+				if (isConsoleShadowed(scope)) {
 					return;
 				}
 
+				const prog: ESTree.Program | null = program;
+				const existing = logger && prog ? loggerLocal(prog, logger) : null;
+				const name = existing ?? logger?.import ?? '';
+				const fixable =
+					logger && prog && methods.has(method) && !isNameShadowed(scope, name, existing !== null);
 				context.report({
 					node: n,
 					messageId: 'unexpected',
 					data: { method },
 					fix:
-						logger && program && methods.has(method)
-							? (fixer: Fixer): Fix[] => [
-									fixer.replaceText(callee, logger.import + '.' + method),
-									...(program && !hasLoggerImport(program, logger)
-										? [
-												fixer.insertTextBefore(
-													program,
-													'import { ' + logger.import + " } from '" + logger.from + "';\n",
-												),
-											]
-										: []),
-								]
+						fixable && logger && prog
+							? (fixer: Fixer): Fix[] => {
+									const fixes = [fixer.replaceText(callee, name + '.' + method)];
+									if (existing === null) {
+										const line = 'import { ' + logger.import + " } from '" + logger.from + "';";
+										const dir = lastDirective(prog);
+										fixes.push(
+											dir ? fixer.insertTextAfter(dir, '\n' + line) : fixer.insertTextBefore(prog, line + '\n'),
+										);
+									}
+									return fixes;
+								}
 							: undefined,
 				});
 			},

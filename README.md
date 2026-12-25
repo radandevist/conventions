@@ -74,8 +74,8 @@ globs match code files only (`.ts .tsx .js .jsx .mjs .cjs .mts .cts .cs`), so `*
 count toward the PR size; `tests` adds globs to these defaults (it does not replace them). An exception never covers a new function above the
 cap sharing its name in the same file.
 
-Diff base, in order: a PR or merge-queue event's base, then `QUALITY_BASE=<rev>` (local override; an
-event base always wins over it, so CI may set it safely), then `baseBranch` from the config, then
+Diff base, in order: a PR or merge-queue event's base, then `QUALITY_BASE=<rev>` (local override only; an
+event base always wins over it, so setting it in CI has no effect), then `baseBranch` from the config, then
 `origin/develop`. `QUALITY_SIZE_EXCEPTION=1` mimics the `size-exception` label locally.
 
 ### `conventions catalog`
