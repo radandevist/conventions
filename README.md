@@ -74,10 +74,15 @@ globs match code files only (`.ts .tsx .js .jsx .mjs .cjs .mts .cts .cs`), so `*
 count toward the PR size; `tests` adds globs to these defaults (it does not replace them). An exception never covers a new function above the
 cap sharing its name in the same file.
 
-Local overrides: `QUALITY_BASE=<rev>` (diff base) and `QUALITY_SIZE_EXCEPTION=1` (mimics the
-`size-exception` label). Locally the base is the merge-base against `origin/develop`.
+Diff base, in order: a PR or merge-queue event's base, then `QUALITY_BASE=<rev>` (local override only; an
+event base always wins over it, so it has no effect on PR / merge-queue runs; push and scheduled runs still use it), then `baseBranch` from the config, then
+`origin/develop`. `QUALITY_SIZE_EXCEPTION=1` mimics the `size-exception` label locally.
 
 ### `conventions catalog`
+
+Adopting it: convert the `^` ranges of existing dependencies to the exact versions your lockfile
+resolves (a catalog entry is one exact version). `.oxfmtrc.json` stays a local copy of
+`@radandevist/conventions/oxfmt`, because oxfmt has no `extends`.
 
 The pnpm catalog rule: a dependency declared in two or more workspace manifests goes through a
 catalog (default `catalog:` or named `catalog:<name>`); an override-pinned dependency is in no
@@ -117,6 +122,7 @@ It reads `pnpm-workspace.yaml` and every manifest matched by its `packages` glob
 | `zones[].exclude` | Optional globs that keep a path out of this zone only. |
 | `zones[].priority` | Highest wins; a tie keeps declaration order (default 0). |
 | `zones[].baseline` | `complexityPer1k` and `duplicationPer1k` for the zone. |
+| `baseBranch` | Optional diff base outside PR events, e.g. `"origin/main"` (default `origin/develop`). |
 | `exclude` | Extra paths no check looks at (added to the defaults). |
 | `tests` | Extra test globs (added to the defaults); test lines never count toward PR size. |
 | `extensions` | Extra source extensions (defaults: C#, TypeScript/JavaScript, Python, Go, Rust). |

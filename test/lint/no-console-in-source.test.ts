@@ -105,5 +105,115 @@ const runCases = (rule: Rule, label: string) => {
 	});
 };
 
+const logger = { logger: { from: '~/server/log', import: 'log' } };
+describe(`house/${RULE_NAME} (logger autofix)`, () => {
+	ruleTester.run(RULE_NAME, noConsoleInSource, {
+		valid: [],
+		invalid: [
+			{
+				code: "console.error('x');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: "import { log } from '~/server/log';\nlog.error('x');",
+			},
+			{
+				code: "import { log } from '~/server/log';\nconsole.warn('x');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: "import { log } from '~/server/log';\nlog.warn('x');",
+			},
+			{
+				// `console.log` is not a logger method: reported, never rewritten.
+				code: "console.log('x');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: null,
+			},
+			{
+				code: "console.debug('x');",
+				filename: 'src/a.ts',
+				options: [{ logger: { ...logger.logger, methods: ['debug'] } }],
+				errors: [{ messageId: 'unexpected' }],
+				output: "import { log } from '~/server/log';\nlog.debug('x');",
+			},
+			{
+				code: "'use client';\nconsole.error('a');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: "'use client';\nimport { log } from '~/server/log';\nlog.error('a');",
+			},
+			{
+				code: "import log from '~/server/log';\nconsole.error('a');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: null,
+			},
+
+			{
+				code: "import * as log from '~/server/log';\nconsole.error('a');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: null,
+			},
+
+			{
+				code: "import { log as l } from '~/server/log';\nconsole.error('a');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: "import { log as l } from '~/server/log';\nl.error('a');",
+			},
+			{
+				code: "export function f(log: string) { console.error(log); }",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: null,
+			},
+			{
+				code: "import { log } from './other';\nconsole.error('a');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: null,
+			},
+			{
+				code: "import type { log } from '~/server/log';\nconsole.error('a');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: null,
+			},
+			{
+				code: "import * as logmod from '~/server/log';\nimport { log } from '~/server/log';\nconsole.error('a');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: null,
+			},
+			{
+				code: "const log = 1;\nconsole.error('a');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: null,
+			},
+			{
+				code: "function log() {}\nconsole.error('a');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: null,
+			},
+		],
+	});
+});
+
 runCases(noConsoleInSource, 'via direct import');
 runCases(plugin.rules[RULE_NAME]!, 'via plugin index export');

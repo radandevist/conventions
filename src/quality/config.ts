@@ -26,6 +26,8 @@ export interface ZoneConfig {
 /** One project file: the numbers, the zones and the owner approvals. */
 export interface QualityConfig {
 	zones: ZoneConfig[];
+	/** Diff base outside PR events and QUALITY_BASE. Default `origin/develop`. */
+	baseBranch?: string;
 	exclude?: string[];
 	tests?: string[];
 	/** Source extensions the gate judges. Defaults cover every language coderot parses. */
@@ -50,6 +52,7 @@ export interface Baseline {
 const TOP_KEYS = new Set([
 	'$comment',
 	'zones',
+	'baseBranch',
 	'exclude',
 	'tests',
 	'extensions',
@@ -198,6 +201,9 @@ export const parseConfig = (text: string): QualityConfig => {
 		}
 		names.add(zone.name);
 	}
+	if (raw.baseBranch !== undefined && !nonEmptyString(raw.baseBranch)) {
+		return invalid('baseBranch must be a non-empty string (e.g. "origin/main")');
+	}
 	const exclude =
 		raw.exclude === undefined
 			? undefined
@@ -243,6 +249,7 @@ export const parseConfig = (text: string): QualityConfig => {
 			: stringList(raw.ownerApproved, 'ownerApproved');
 	return {
 		zones,
+		...(raw.baseBranch ? { baseBranch: raw.baseBranch } : {}),
 		...(exclude ? { exclude } : {}),
 		...(tests ? { tests } : {}),
 		...(extensions ? { extensions } : {}),

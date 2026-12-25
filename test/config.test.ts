@@ -183,3 +183,12 @@ test('both shipped examples are valid and keep their numbers', () => {
 		['tooling', 'tests', 'src'],
 	);
 });
+
+test('baseBranch is optional, kept when set, and must be a non-empty string', () => {
+	const doc = (extra: string) =>
+		'{"zones":[{"name":"a","include":["**"],"baseline":{"complexityPer1k":1,"duplicationPer1k":1}}],"tolerancePer1k":0.5,"functionCap":15,"prSizeMaxLines":600' + extra + '}';
+	assert.equal(parseConfig(doc('')).baseBranch, undefined);
+	assert.equal(parseConfig(doc(',"baseBranch":"origin/main"')).baseBranch, 'origin/main');
+	assert.throws(() => parseConfig(doc(',"baseBranch":""')), /baseBranch/);
+	assert.throws(() => parseConfig(doc(',"baseBranch":3')), /baseBranch/);
+});

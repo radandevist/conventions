@@ -18,7 +18,7 @@ Usage:
 quality   Complexity and duplication ratchet, per-function cap and PR size cap.
           Measures the working tree with the bundled coderot (local only, never uploaded).
           Reads quality.config.json (default: ./quality.config.json).
-          Local overrides: QUALITY_BASE=<rev>, QUALITY_SIZE_EXCEPTION=1.
+          Local overrides: QUALITY_BASE=<rev> (an event base wins), base from baseBranch (default origin/develop), QUALITY_SIZE_EXCEPTION=1.
 catalog   pnpm catalog rule: a dependency shared by 2+ workspace manifests goes through
           a catalog; an override-pinned dependency is exact-pinned in each manifest and
           absent from every catalog. Reads pnpm-workspace.yaml and the workspace manifests.`;

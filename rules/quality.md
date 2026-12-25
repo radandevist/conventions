@@ -78,8 +78,8 @@ number is a config PR in the project. A change of the rule's meaning is a major 
   fails the command. A partial clone scan that still returns valid clones is a known limit (only an
   empty or invalid one is detected).
 - **Events.** `pull_request` reads the base/head SHAs and labels; `merge_group` has no labels and no
-  size check; locally the base is the merge-base against `origin/develop`.
-- **Local overrides.** `QUALITY_BASE=<rev>` changes the diff base; `QUALITY_SIZE_EXCEPTION=1` mimics
+  size check; locally the base is the merge-base against `baseBranch` from the config (default `origin/develop`).
+- **Local overrides.** `QUALITY_BASE=<rev>` changes the local diff base (a PR / merge-queue event base always wins); `QUALITY_SIZE_EXCEPTION=1` mimics
   the owner's `size-exception` label locally.
 
 Known limits, stated honestly (same as PublyApp): a code line deleted right after a function flags

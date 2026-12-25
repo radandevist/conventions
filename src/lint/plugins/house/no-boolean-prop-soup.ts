@@ -110,22 +110,30 @@ const isToggle = (name: string, allowed: Set<string>): boolean => {
 	return ![rest, ...words].some((word) => allowed.has(word.toLowerCase()));
 };
 
-const readType = (node: ESTree.Node, ctx: Ctx, seen: Set<string>, out: Members): void => {
+/** `bound`: type parameters that shadow same-file types at the annotation surface only; entering a declaration lifts it. */
+const NO_BOUND: ReadonlySet<string> = new Set();
+const readType = (
+	node: ESTree.Node,
+	ctx: Ctx,
+	seen: Set<string>,
+	out: Members,
+	bound: ReadonlySet<string> = NO_BOUND,
+): void => {
 	switch (node.type) {
 		case 'TSTypeLiteral': {
 			for (const member of node.members) {
-				readType(member, ctx, seen, out);
+				readType(member, ctx, seen, out, bound);
 			}
 			return;
 		}
 		case 'TSIntersectionType': {
 			for (const part of node.types) {
-				readType(part, ctx, seen, out);
+				readType(part, ctx, seen, out, bound);
 			}
 			return;
 		}
 		case 'TSTypeReference': {
-			if (node.typeName.type !== 'Identifier' || seen.has(node.typeName.name)) {
+			if (node.typeName.type !== 'Identifier' || bound.has(node.typeName.name) || seen.has(node.typeName.name)) {
 				return;
 			}
 			seen.add(node.typeName.name);
@@ -286,7 +294,7 @@ export const noBooleanPropSoup = {
 		};
 
 		// One walk per props type: a same-file `P` shared by many components is read once. Keyed by the resolved declaration.
-		// A function's own type parameters shadow same-file types, so they pre-fill `seen` and skip the cache.
+		// A function's own type parameters shadow same-file types on the annotation itself (not inside an alias), so they skip the cache.
 		const cache = new Map<ESTree.Node, Members>();
 		const membersOf = (props: ESTree.Node, bound: string[]): Members => {
 			const key =
@@ -296,7 +304,7 @@ export const noBooleanPropSoup = {
 			let found = bound.length === 0 ? cache.get(key) : undefined;
 			if (!found) {
 				found = { toggles: new Set(), layoutUnions: new Set() };
-				readType(props, ctx, new Set(bound), found);
+				readType(props, ctx, new Set(), found, new Set(bound));
 				if (bound.length === 0) {
 					cache.set(key, found);
 				}
