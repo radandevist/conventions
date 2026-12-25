@@ -75,7 +75,7 @@ count toward the PR size; `tests` adds globs to these defaults (it does not repl
 cap sharing its name in the same file.
 
 Diff base, in order: a PR or merge-queue event's base, then `QUALITY_BASE=<rev>` (local override only; an
-event base always wins over it, so setting it in CI has no effect), then `baseBranch` from the config, then
+event base always wins over it, so it has no effect on PR / merge-queue runs; push and scheduled runs still use it), then `baseBranch` from the config, then
 `origin/develop`. `QUALITY_SIZE_EXCEPTION=1` mimics the `size-exception` label locally.
 
 ### `conventions catalog`

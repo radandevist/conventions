@@ -22,25 +22,29 @@ interface LoggerOption {
 }
 const DEFAULT_LOGGER_METHODS = ['info', 'warn', 'error'];
 
-/** Local name of an existing value import of the logger (named, default or namespace), else null. */
-const loggerLocal = (program: ESTree.Program, logger: LoggerOption): string | null => {
+/**
+ * Local name of an existing value import of the named logger export (null if none). `blocked` when the
+ * logger module is imported as default/namespace: we cannot know what that binding is, so no fix.
+ */
+const loggerLocal = (program: ESTree.Program, logger: LoggerOption): { local: string | null; blocked: boolean } => {
+	let local: string | null = null;
+	let blocked = false;
 	for (const st of program.body) {
 		if (st.type !== 'ImportDeclaration' || st.source.value !== logger.from || st.importKind === 'type') {
 			continue;
 		}
 		for (const sp of st.specifiers ?? []) {
-			if (sp.type === 'ImportSpecifier' && sp.importKind === 'type') {
-				continue;
-			}
-			if (
-				sp.type !== 'ImportSpecifier' ||
+			if (sp.type !== 'ImportSpecifier') {
+				blocked = true;
+			} else if (
+				sp.importKind !== 'type' &&
 				(sp.imported.type === 'Identifier' ? sp.imported.name : sp.imported.value) === logger.import
 			) {
-				return sp.local.name;
+				local ??= sp.local.name;
 			}
 		}
 	}
-	return null;
+	return { local, blocked };
 };
 
 /** The last leading directive (`'use client'`...): an import must follow it, not precede it. */
@@ -55,10 +59,14 @@ const lastDirective = (program: ESTree.Program): ESTree.Node | null => {
 	return last;
 };
 
-/** `name` is bound below the module scope, or at module scope by something other than the logger import. */
+/**
+ * `name` is bound in any enclosing scope (module scope excepted when it is the logger import itself).
+ * The global scope counts only its own declarations (script files), not configured globals.
+ */
 const isNameShadowed = (scope: Scope | null, name: string, importedHere: boolean): boolean => {
-	for (let s = scope; s !== null && s.type !== 'global'; s = s.upper) {
-		if (s.set.has(name) && !(importedHere && s.type === 'module')) {
+	for (let s = scope; s !== null; s = s.upper) {
+		const v = s.set.get(name);
+		if (v && (s.type !== 'global' || v.defs.length > 0) && !(importedHere && s.type === 'module')) {
 			return true;
 		}
 	}
@@ -161,10 +169,11 @@ export const noConsoleInSource = {
 				}
 
 				const prog: ESTree.Program | null = program;
-				const existing = logger && prog ? loggerLocal(prog, logger) : null;
+				const found = logger && prog ? loggerLocal(prog, logger) : null;
+				const existing = found?.local ?? null;
 				const name = existing ?? logger?.import ?? '';
 				const fixable =
-					logger && prog && methods.has(method) && !isNameShadowed(scope, name, existing !== null);
+					logger && prog && !found?.blocked && methods.has(method) && !isNameShadowed(scope, name, existing !== null);
 				context.report({
 					node: n,
 					messageId: 'unexpected',

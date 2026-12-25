@@ -151,15 +151,17 @@ describe(`house/${RULE_NAME} (logger autofix)`, () => {
 				filename: 'src/a.ts',
 				options: [logger],
 				errors: [{ messageId: 'unexpected' }],
-				output: "import log from '~/server/log';\nlog.error('a');",
+				output: null,
 			},
+
 			{
 				code: "import * as log from '~/server/log';\nconsole.error('a');",
 				filename: 'src/a.ts',
 				options: [logger],
 				errors: [{ messageId: 'unexpected' }],
-				output: "import * as log from '~/server/log';\nlog.error('a');",
+				output: null,
 			},
+
 			{
 				code: "import { log as l } from '~/server/log';\nconsole.error('a');",
 				filename: 'src/a.ts',
@@ -183,6 +185,27 @@ describe(`house/${RULE_NAME} (logger autofix)`, () => {
 			},
 			{
 				code: "import type { log } from '~/server/log';\nconsole.error('a');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: null,
+			},
+			{
+				code: "import * as logmod from '~/server/log';\nimport { log } from '~/server/log';\nconsole.error('a');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: null,
+			},
+			{
+				code: "const log = 1;\nconsole.error('a');",
+				filename: 'src/a.ts',
+				options: [logger],
+				errors: [{ messageId: 'unexpected' }],
+				output: null,
+			},
+			{
+				code: "function log() {}\nconsole.error('a');",
 				filename: 'src/a.ts',
 				options: [logger],
 				errors: [{ messageId: 'unexpected' }],
