@@ -1,5 +1,16 @@
 # @radandevist/conventions
 
+## 0.6.0
+
+### Minor Changes
+
+- d46321e: `house/no-console-in-source` takes an optional `{ logger: { from, import, methods? } }` option: when set, it autofixes `console.info/warn/error` to your logger and adds the import; without it, it only reports as before.
+- d46321e: `conventions quality` reads a `baseBranch` key from `quality.config.json` (default `origin/develop`); a PR event's base wins, then `QUALITY_BASE`, then `baseBranch`. **Behaviour change:** `QUALITY_BASE` no longer overrides a PR / merge-queue event base; it is a local override only, so drop it from CI. The README also covers converting `^` catalog ranges to exact versions and why `.oxfmtrc.json` stays a local copy.
+
+### Patch Changes
+
+- d46321e: `house/no-boolean-prop-soup` now reports a props type reached through an alias even when a type parameter shares the shadowed name, and has tests for `React.FC`, `React.FunctionComponent` and `React.VoidFunctionComponent`.
+
 ## 0.5.0
 
 ### Minor Changes
