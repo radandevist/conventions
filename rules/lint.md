@@ -16,6 +16,11 @@ no `Array.reduce`, no boolean-prop soup, no `console` in source, no IIFE, no `as
 casts, early return) and `anti-slop` (type-assertion and `unknown` hygiene, no module mocking, …).
 Nothing to install for them.
 
+## No Array.reduce
+
+`house/no-array-reduce` bans `.reduce()` and `.reduceRight()`. Use `find`, `filter` + `map`,
+`for...of`, or `Object.groupBy` instead. The rule ships in the `house` plugin of both configs.
+
 ## Use it
 
 `.oxlintrc.json`, for a React project:
