@@ -1,5 +1,5 @@
 /**
- * Harness test for `house/no-array-reduce` (docs/guides/code-quality.md → "No Array.reduce()").
+ * Harness test for `house/no-array-reduce` (shared rule: rules/lint.md → "No Array.reduce").
  *
  * Uses Oxlint's own `RuleTester` (from `oxlint/plugins-dev`) bridged into
  * Node's built-in `node:test` runner, matching the existing rule test style.

@@ -5,9 +5,8 @@ import type { ESTree } from '@oxlint/plugins';
  * `house/no-array-reduce` — disallow `Array.prototype.reduce` and
  * `Array.prototype.reduceRight` calls.
  *
- * Rationale (docs/guides/code-quality.md → "House lint rules"):
- *   "No `Array.reduce()` — use `find`, `filter+map`, `for...of`, or
- *    `Object.groupBy`."
+ * Rationale (shared rule: rules/lint.md → "No Array.reduce"): use `find`,
+ * `filter+map`, `for...of`, or `Object.groupBy` instead.
  *
  * Rule shape (oxlint 1.79.0): `{ meta, create(context) }` returning an AST
  * visitor. See https://oxc.rs/docs/guide/usage/linter/js-plugins.html
@@ -49,7 +48,7 @@ export const noArrayReduce = {
 		schema: [],
 		messages: {
 			noReduce:
-				'Do not use `.{{method}}()`. Prefer `find`, `filter+map`, `for...of`, or `Object.groupBy` instead (docs/guides/code-quality.md → "No Array.reduce()").',
+				'Do not use `.{{method}}()`. Prefer `find`, `filter+map`, `for...of`, or `Object.groupBy` instead (shared rule: @radandevist/conventions rules/lint.md → "No Array.reduce").',
 		},
 	},
 	create(context: Context): Visitor {

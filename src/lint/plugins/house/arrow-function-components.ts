@@ -5,9 +5,8 @@ import type { ESTree } from '@oxlint/plugins';
  * `house/arrow-function-components` — report React components defined as
  * function declarations rather than arrow function expressions.
  *
- * Rationale (docs/guides/code-quality.md -> "House lint rules"):
- *   "Arrow function components only — never `function` declarations for
- *    components."
+ * Rationale: arrow function components only, never `function` declarations
+ * for components (shared rule: rules/lint.md).
  *
  * A PascalCase `FunctionDeclaration` is a component regardless of HOW it
  * renders — the declaration shape is the signal, not the render call-site:
