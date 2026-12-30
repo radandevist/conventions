@@ -1,5 +1,11 @@
 # @radandevist/conventions
 
+## 0.6.1
+
+### Patch Changes
+
+- e2c4bc7: The `house/no-array-reduce` message now points at the shared rule (`rules/lint.md` → "No Array.reduce") instead of an app-specific guide that consumers do not have. Same fix for the comments citing that guide. No rule behaviour change.
+
 ## 0.6.0
 
 ### Minor Changes
